@@ -129,7 +129,7 @@ src="https://www.facebook.com/tr?id=2233665760582077&ev=PageView&noscript=1"
     <div id="opts"></div>
   </div>
 
-  <!-- מסך 4: תוצאה מיידית + וואטסאפ + טופס חזרה -->
+  <!-- מסך 4: תוצאה מיידית + וואטסאפ + טופס שמירה לשיטס -->
   <div id="res" class="card hide">
     <button class="back" onclick="back()">→ חזרה לשאלות</button>
     <p style="text-align:center;margin:0">ציון הרחבה שלכם</p>
@@ -144,20 +144,20 @@ src="https://www.facebook.com/tr?id=2233665760582077&ev=PageView&noscript=1"
       <small class="n">הודעה מוכנה עם הציון והתאריך שלכם • מענה מהיר וללא התחייבות</small>
     </div>
 
-    <div class="divider">או השאירו פרטים ואופק יחזור אליכם</div>
+    <div class="divider">או השאירו פרטים לשיטס ופתיחה אוטומטית של וואטסאפ</div>
 
-    <!-- טופס קצר לשמירת ליד -->
+    <!-- טופס שמירה לשיטס ופתיחת וואטסאפ -->
     <form id="f" onsubmit="saveLead(event)" autocomplete="on">
       <label for="nm">שם מלא</label>
       <input id="nm" name="name" autocomplete="name" placeholder="השם שלכם">
       <label for="ph">טלפון נייד</label>
       <input id="ph" name="tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="050-0000000">
       <div class="err" id="er"></div>
-      <div class="ok hide" id="okMsg">הפרטים נשלחו בהצלחה! אופק יחזור אליכם בהקדם.</div>
-      <button class="btn" id="subBtn" type="submit">חזרו אליי עם הצעה</button>
+      <div class="ok hide" id="okMsg">הפרטים נשמרו! פותחים כעת את וואטסאפ...</div>
+      <button class="btn" id="subBtn" type="submit">שמור לשיטס ופתח וואטסאפ</button>
     </form>
 
-    <!-- פירוט הציון למטה כדי לא לחסום המרה -->
+    <!-- פירוט הציון למטה -->
     <div style="margin-top:20px">
       <h3 style="margin:0 0 8px;font-size:18px;color:var(--gold)">הפירוט המלא של הציון שלכם:</h3>
       <div id="rows"></div>
@@ -169,8 +169,8 @@ src="https://www.facebook.com/tr?id=2233665760582077&ev=PageView&noscript=1"
 // 1. מספר וואטסאפ של אופק בפורמט בינלאומי בלי +
 var WA_NUMBER = "972527590630";
 
-// 2. אופציונלי: הדבק כאן Webhook מ-Make / Zapier / Google Sheets כדי לשמור פניות מהטופס
-var WEBHOOK_URL = "";
+// 2. כתובת ה-Web App של Google Apps Script המחוברת לשיטס
+var SHEETS_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbwDfqOvWLSHB9F9K3g74CkBWY0yy47JjMi7EVXQo9pKd0_cDfD4SjZyr625xb91h-c4_g/exec";
 
 var Q = [
   {t:"איזה אירוע חוגגים?",c:"סוג האירוע",o:["חתונה","בר או בת מצווה","אירוע חברה","יום הולדת או אחר"],p:[20,22,18,23],
@@ -209,6 +209,34 @@ function trackLeadOnce(sourceLabel){
       fbq("track", "Lead", {content_name: sourceLabel}, {eventID: eid});
     }
   }
+}
+function buildWaUrl(customName, customPhone){
+  var lines = [
+    "היי אופק, עשיתי את מבחן הרחבה וקיבלתי ציון " + lastScore + " מתוך 100."
+  ];
+  if(customName) lines.push("שם: " + customName);
+  if(customPhone) lines.push("טלפון: " + customPhone);
+  lines.push("תאריך האירוע: " + fd(D) + ".");
+  if(H) lines.push("אולם / מיקום: " + H + ".");
+  Q.forEach(function(q, k){
+    if(typeof A[k] !== "undefined"){
+      lines.push(q.c + ": " + q.o[A[k]]);
+    }
+  });
+  lines.push("אשמח לבדוק אם התאריך פנוי ולקבל הצעה :)");
+  return "https://wa.me/" + WA_NUMBER + "?text=" + encodeURIComponent(lines.join("\n"));
+}
+function sendToSheets(payload){
+  if(!SHEETS_WEBHOOK_URL) return;
+  try {
+    fetch(SHEETS_WEBHOOK_URL, {
+      method: "POST",
+      mode: "no-cors",
+      headers: {"Content-Type": "text/plain;charset=utf-8"},
+      body: JSON.stringify(payload),
+      keepalive: true
+    }).catch(function(){});
+  } catch(err){}
 }
 
 (function(){
@@ -271,21 +299,24 @@ function buildResults(){
   $("rows").innerHTML = r;
   $("gp").textContent = "חסרות לכם "+(100-s)+" נקודות ל-100. שלחו הודעה לאופק ובדקו אם התאריך פנוי + איך להעיף את הרחבה.";
 
-  var msg = "היי אופק, עשיתי את מבחן הרחבה וקיבלתי ציון "+s+" מתוך 100.\n"
-          + "תאריך האירוע: "+fd(D)+".\n"
-          + (H ? "אולם / מיקום: "+H+".\n" : "")
-          + Q.map(function(q, k){ return q.c+": "+q.o[A[k]]; }).join("\n")
-          + "\nאשמח לבדוק אם התאריך פנוי ולקבל הצעה :)";
-
-  $("wa").href = "https://wa.me/" + WA_NUMBER + "?text=" + encodeURIComponent(msg);
+  $("wa").href = buildWaUrl("", "");
 }
 
 function openQuickWa(e){
   e.preventDefault();
   trackLeadOnce("whatsapp_quick_intro");
+  sendToSheets({
+    created_at: new Date().toISOString(),
+    name: "",
+    phone: "",
+    event_date: "",
+    hall: "",
+    score: "",
+    answers_list: ["קליק מהיר מוואטסאפ בפתיחה", "", "", ""]
+  });
   var msg = "היי אופק, הגעתי מהמודעה ואשמח לבדוק זמינות לתאריך ולקבל פרטים :)";
   var url = "https://wa.me/" + WA_NUMBER + "?text=" + encodeURIComponent(msg);
-  setTimeout(function(){ window.location.href = url; }, 180);
+  setTimeout(function(){ window.location.href = url; }, 220);
 }
 
 function saveLead(e){
@@ -298,44 +329,54 @@ function saveLead(e){
   }
   $("er").textContent = "";
   $("subBtn").disabled = true;
-  $("subBtn").textContent = "שולח...";
+  $("subBtn").textContent = "שומר ופותח וואטסאפ...";
 
-  trackLeadOnce("form_submit");
+  trackLeadOnce("form_submit_sheets_and_wa");
 
-  var payload = {
+  var waUrl = buildWaUrl(n, p);
+  var ansList = Q.map(function(q, k){
+    return typeof A[k] !== "undefined" ? q.o[A[k]] : "";
+  });
+
+  sendToSheets({
     name: n,
     phone: p,
     event_date: fd(D),
     hall: H,
     score: lastScore,
-    answers: Q.map(function(q, k){ return q.c + ": " + q.o[A[k]]; }).join(" | "),
+    answers_list: ansList,
+    whatsapp_url: waUrl,
     created_at: new Date().toISOString()
-  };
+  });
 
-  if(WEBHOOK_URL){
-    fetch(WEBHOOK_URL, {
-      method: "POST",
-      headers: {"Content-Type": "application/json"},
-      body: JSON.stringify(payload)
-    }).catch(function(){});
-  }
-
+  $("okMsg").classList.remove("hide");
   setTimeout(function(){
-    $("subBtn").classList.add("hide");
-    $("okMsg").classList.remove("hide");
-  }, 300);
+    window.location.href = waUrl;
+  }, 350);
 }
 
 document.addEventListener("DOMContentLoaded", function(){
   var b = $("wa");
   if(b){
     b.addEventListener("click", function(e){
-      var href = b.getAttribute("href");
+      var n = $("nm") ? $("nm").value.trim() : "";
+      var p = $("ph") ? $("ph").value.replace(/[^0-9]/g, "") : "";
+      var href = buildWaUrl(n, p);
+      b.setAttribute("href", href);
       trackLeadOnce("whatsapp_results_btn");
+      sendToSheets({
+        name: n,
+        phone: p,
+        event_date: fd(D),
+        hall: H,
+        score: lastScore,
+        answers_list: Q.map(function(q, k){ return typeof A[k] !== "undefined" ? q.o[A[k]] : ""; }),
+        created_at: new Date().toISOString()
+      });
       if(window.va) window.va("event", {name: "whatsapp_click"});
       if(href && href !== "#"){
         e.preventDefault();
-        setTimeout(function(){ window.location.href = href; }, 180);
+        setTimeout(function(){ window.location.href = href; }, 220);
       }
     });
   }
